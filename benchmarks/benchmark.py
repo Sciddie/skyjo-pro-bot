@@ -5,8 +5,7 @@
     PYTHONPATH=src python3 benchmarks/benchmark.py --players 4
 
 One hero plays against copies of the opponent. Bots: profi, godmode, beginner, naive.
-Godmode needs more than a second per match. Its lead over Profi is so small that only
-thousands of matches show it.
+Godmode needs more than a second per match.
 """
 
 from __future__ import annotations
@@ -52,15 +51,22 @@ def human_action(state: GameState, player_id: str, cheat_sheet: bool, rng) -> Ac
         return len(seen) == 2 and seen[0] == seen[1] > 0
 
     if state.phase == Phase.SETUP_FLIP:
+        if cheat_sheet:  # 4. two different columns
+            hidden = [s for s in hidden if not column(s)]
         return Action("setup_flip", hidden[int(rng() * len(hidden))])
     if state.phase == Phase.MUST_FLIP:
-        if cheat_sheet:  # below a pair first, then next to a single high card
-            hidden.sort(key=lambda s: (not has_pair(s), not (len(column(s)) == 1 and column(s)[0] >= 5)))
+        if cheat_sheet:  # 4. next to a single high card, never next to a pair
+            hidden.sort(key=lambda s: (has_pair(s), not (len(column(s)) == 1 and column(s)[0] >= 5)))
         return Action("flip_card", hidden[0])
 
     choosing = state.phase == Phase.CHOOSE_DRAW
     card = state.discard_top if choosing else state.drawn_card
     loose = [s for s in opened if board[s].value not in column(s)] or opened if cheat_sheet else opened
+    if cheat_sheet and state.round_ender_index is None:  # 5. keep what completes the neighbour's pair
+        neighbour = state.players[(me + 1) % len(state.players)].board
+        seen = [[c.value for c in neighbour[k::4] if c.revealed and not c.removed] for k in range(4)]
+        wanted = {v for col in seen for v in col if col.count(v) == 2}
+        loose = [s for s in loose if board[s].value not in wanted] or loose
     highest = max(loose, key=lambda s: board[s].value, default=None)
     high = board[highest].value if highest is not None else -9
     free = [s for s in hidden if not has_pair(s)] or hidden
@@ -71,7 +77,7 @@ def human_action(state: GameState, player_id: str, cheat_sheet: bool, rng) -> Ac
             slot = highest if high > 5 or not hidden else hidden[0]
     elif card > 0 and any(column(s) == [card, card] for s in opened + hidden):
         slot = next(s for s in opened + hidden if column(s) == [card, card])  # 1. triple
-    elif state.round_ender_index is not None:  # 6. last turn: only the points count
+    elif state.round_ender_index is not None:  # 7. last turn: only the points count
         slot = free[0] if hidden and card < 5 and high < 5 else highest if card < high else None
     else:
         if card >= 2 and len(hidden) >= 3:  # 2. pairs
@@ -82,7 +88,7 @@ def human_action(state: GameState, player_id: str, cheat_sheet: bool, rng) -> Ac
             slot = free[0] if len(hidden) >= 5 or (hidden and high < 5) else highest
         elif slot is None and len(hidden) < 5 and card <= high - 6:  # 4. big savings
             slot = highest
-        if len(hidden) == 1:  # 5. close the round only with a clear lead
+        if len(hidden) == 1:  # 6. close the round only with a clear lead
             limit = min(
                 get_visible_score(p.board) + 5 * count_hidden_cards(p.board)
                 for i, p in enumerate(state.players)

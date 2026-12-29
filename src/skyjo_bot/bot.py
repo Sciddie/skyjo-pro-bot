@@ -1,9 +1,11 @@
 """Two Skyjo bots: Profi and Godmode.
 
-Profi scores every possible move with a handful of rules and compares it with the average
-result of the unknown deck card. It looks exactly one move ahead.
+Profi scores every possible move with a handful of rules plus learned corrections (see
+``knowledge.py``) and compares it with the average result of the unknown deck card. It looks
+exactly one move ahead.
 
-Godmode is Profi plus a small bonus for boards that are good for its own next turns.
+Godmode is Profi plus a small bonus for boards that are good for its own next turns. The learned
+corrections already contain that knowledge, so it is weaker than Profi and only kept for comparison.
 
 Both only use public information (see ``board.py``) and are deterministic, apart from the two
 random start cards.
@@ -20,9 +22,9 @@ from .board import (
     DECK,
     DECK_SIZE,
     HIDDEN,
+    OTHERS,
     REMOVED,
     fill_priority,
-    flip_priority,
     hidden_count,
     open_neighbours,
     public_view,
@@ -30,6 +32,7 @@ from .board import (
 )
 from .engine import DECK_EXPECTED_VALUE, Action, GameState, Phase
 from .final_turn import TIE, FinalTurn
+from .knowledge import discard_bonus, feed_bonus, flip_value, place_bonus
 from .lookahead import Lookahead
 
 
@@ -69,13 +72,19 @@ class BotConfig:
     # Closing the round with the last hidden card
     close_scale: float
     close_opponent_drop: float  # points opponents save on their last turn
+    close_opponent_drop_hidden: float  # the same per hidden card of the opponent
     close_safe_margin: float
     close_max_penalty: float
     close_cushion: float  # per opponent with 3+ players
     close_risk_base: float  # probability of being doubled at equal scores
+    close_flip_extra: float  # closing by a blind flip is riskier than by a known card
+    close_cost: float
     bust_penalty: float  # doubling would end the match
     comeback_penalty: float  # closing would lose the match
     safe_close_bonus: float  # closing would win the match
+    draw_margin_last: float  # with 1 hidden card, drawing keeps more options than the discard pile
+
+    table: str  # learned corrections: "duo" or "multi"
 
     # Godmode only
     lookahead: float = 0.0  # weight of the own next turn
@@ -84,62 +93,72 @@ class BotConfig:
 
 PROFI_2P = BotConfig(
     name="Profi",
-    hidden_value=4.75,
-    high_card_cap=4.67,
-    high_card_discount=1.0,
-    high_card_span=6.6,
-    flip_bonus=2.39,
-    flip_span=1.0,
-    pair_build=0.8,
-    pair_break=1.27,
-    small_pair_bonus=3.7,
-    pair_third_slot=0.31,
-    negative_triple_penalty=7.84,
+    hidden_value=4.71,
+    high_card_cap=4.55,
+    high_card_discount=0.99,
+    high_card_span=6.76,
+    flip_bonus=2.48,
+    flip_span=1.05,
+    pair_build=0.72,
+    pair_break=1.23,
+    small_pair_bonus=3.51,
+    pair_third_slot=0.23,
+    negative_triple_penalty=6.22,
     feed_scale=2.61,
-    feed_minus_two=2.51,
-    feed_zero=2.7,
-    feed_one=1.11,
-    feed_pair_rate=1.1,
-    feed_pair_max=11.17,
-    close_scale=1.79,
-    close_opponent_drop=4.99,
-    close_safe_margin=6.64,
-    close_max_penalty=25.35,
+    feed_minus_two=2.46,
+    feed_zero=2.61,
+    feed_one=1.44,
+    feed_pair_rate=1.2,
+    feed_pair_max=11.5,
+    close_scale=0.73,
+    close_opponent_drop=6.49,
+    close_opponent_drop_hidden=0.43,
+    close_safe_margin=9.01,
+    close_max_penalty=22.63,
     close_cushion=-0.42,
-    close_risk_base=0.69,
-    bust_penalty=12.25,
-    comeback_penalty=5.88,
-    safe_close_bonus=0.3,
+    close_risk_base=0.55,
+    close_flip_extra=4.12,
+    close_cost=-0.62,
+    bust_penalty=4.45,
+    comeback_penalty=2.39,
+    safe_close_bonus=-0.14,
+    draw_margin_last=1.63,
+    table="duo",
 )
 
 PROFI_MULTI = BotConfig(
     name="Profi",
-    hidden_value=4.78,
-    high_card_cap=4.72,
+    hidden_value=4.02,
+    high_card_cap=4.03,
     high_card_discount=1.0,
-    high_card_span=6.37,
+    high_card_span=6.56,
     flip_bonus=2.38,
-    flip_span=1.02,
-    pair_build=1.13,
-    pair_break=1.82,
-    small_pair_bonus=4.48,
-    pair_third_slot=0.39,
-    negative_triple_penalty=7.12,
+    flip_span=1.08,
+    pair_build=0.84,
+    pair_break=2.04,
+    small_pair_bonus=4.19,
+    pair_third_slot=0.53,
+    negative_triple_penalty=5.65,
     feed_scale=2.61,
-    feed_minus_two=2.96,
-    feed_zero=3.18,
-    feed_one=1.57,
-    feed_pair_rate=0.94,
-    feed_pair_max=10.57,
-    close_scale=2.79,
-    close_opponent_drop=3.37,
-    close_safe_margin=6.61,
+    feed_minus_two=3.35,
+    feed_zero=3.57,
+    feed_one=1.47,
+    feed_pair_rate=0.71,
+    feed_pair_max=10.92,
+    close_scale=2.72,
+    close_opponent_drop=3.64,
+    close_opponent_drop_hidden=0.15,
+    close_safe_margin=14.95,
     close_max_penalty=27.35,
-    close_cushion=-0.38,
-    close_risk_base=0.49,
-    bust_penalty=12.37,
-    comeback_penalty=3.84,
-    safe_close_bonus=1.1,
+    close_cushion=-0.27,
+    close_risk_base=0.55,
+    close_flip_extra=1.56,
+    close_cost=-2.82,
+    bust_penalty=16.66,
+    comeback_penalty=0.97,
+    safe_close_bonus=-0.13,
+    draw_margin_last=1.92,
+    table="multi",
 )
 
 GODMODE_2P = replace(PROFI_2P, name="Godmode", lookahead=0.1, lookahead_second=0.4)
@@ -177,8 +196,7 @@ def choose_bot_action(
     if state.phase == Phase.SETUP_FLIP:
         return _start_card(board, rng)
     if state.phase == Phase.MUST_FLIP:
-        hidden = [s for s in range(12) if board[s] == HIDDEN]
-        return Action("flip_card", max(hidden, key=lambda s: flip_priority(board, s)))
+        return Action("flip_card", _flip_slot(board, get_bot_config(bot, len(state.players)).table))
     if state.phase not in (Phase.CHOOSE_DRAW, Phase.PLACE_DISCARD, Phase.DECIDE_DRAWN):
         return None
 
@@ -196,7 +214,9 @@ def choose_bot_action(
     turn = _Turn(state, index, boards, get_bot_config(bot, len(state.players)))
     if state.phase == Phase.CHOOSE_DRAW:
         # At least a tiny gain, otherwise two bots could pass the same card back and forth
-        takes = turn.best_swap(top)[0] > max(0.05, turn.deck_value())
+        needed = max(0.05, turn.deck_value()) + (turn.cfg.draw_margin_last if turn.hidden == 1 else 0.0)
+        value, slot = turn.best_swap(top)
+        takes = value > needed and (turn.hidden > 1 or turn.improves(slot, top))
         return Action("draw_discard" if takes else "draw_deck")
     value, slot = turn.best_swap(state.drawn_card)
     if state.phase == Phase.DECIDE_DRAWN and value <= turn.discard_value(state.drawn_card):
@@ -215,6 +235,18 @@ def _start_card(board: Sequence[int], rng: Callable[[], float]) -> Optional[Acti
     return Action("setup_flip", hidden[int(rng() * len(hidden))])
 
 
+def _flip_slot(board: Sequence[int], table: str) -> int:
+    hidden = hidden_count(board)
+    best, best_slot = -inf, -1
+    for slot in range(12):
+        if board[slot] == HIDDEN:
+            a, b = (board[i] for i in OTHERS[slot])
+            value = flip_value(table, hidden, a, b)
+            if value > best + TIE:
+                best, best_slot = value, slot
+    return best_slot
+
+
 class _Turn:
     """One turn while the round is still open."""
 
@@ -223,6 +255,11 @@ class _Turn:
         self.board = boards[index]
         self.next_board = boards[(index + 1) % len(boards)]
         self.hidden = hidden = hidden_count(self.board)
+        # Per slot: open neighbours, and all neighbours in ascending order. The same for all 15 cards.
+        self.columns = [
+            (open_neighbours(self.board, s), *sorted(self.board[i] for i in OTHERS[s])) for s in range(12)
+        ]
+        self.feed_costs: dict[int, float] = {}
         self.discount = 0.0
         self.flip_bonus = 0.0
         if hidden >= 2:
@@ -248,11 +285,12 @@ class _Turn:
             return -inf
         value = 0.0
         if self.closing:
-            value -= self.closing.risk(self.closing.visible + DECK_EXPECTED_VALUE)
+            value -= self.closing.risk(self.closing.visible + DECK_EXPECTED_VALUE + self.cfg.close_flip_extra)
         value += self.flip_bonus
         if self.lookahead:
             value += self.lookahead.flip_bonus
-        return value - self.cfg.feed_scale * self.feed_penalty(card)
+        value -= self.feed_cost(card)
+        return value + discard_bonus(self.cfg.table, self.hidden, card)
 
     def best_swap(self, card: int) -> tuple[float, int]:
         """Best slot for ``card`` and its value."""
@@ -266,11 +304,16 @@ class _Turn:
                 best, best_slot, best_priority = value, slot, priority
         return best, best_slot
 
+    def improves(self, slot: int, card: int) -> bool:
+        """False if ``card`` would only be passed on: two waiting players could do that forever."""
+        old = self.board[slot]
+        return old == HIDDEN or old > card or all(self.board[i] == card for i in OTHERS[slot])
+
     def swap_value(self, slot: int, card: int) -> float:
         cfg = self.cfg
         old = self.board[slot]
         is_hidden = old == HIDDEN
-        column = open_neighbours(self.board, slot)
+        column, low, high = self.columns[slot]
         pair = column[0] if len(column) == 2 and column[0] == column[1] else None
         completes = pair == card
 
@@ -296,13 +339,15 @@ class _Turn:
                 elif card >= 2:
                     value += cfg.small_pair_bonus
 
+        if self.hidden:
+            value += place_bonus(cfg.table, self.hidden, old, low, high, card)
         if self.lookahead:
             value += self.lookahead.swap_bonus(slot, card)
         if is_hidden and self.closing:
             final = self.closing.visible - 2 * card if completes else self.closing.visible + card
             value -= self.closing.risk(final)
         if not is_hidden and not completes:
-            value -= cfg.feed_scale * self.feed_penalty(old)
+            value -= self.feed_cost(old)
         return value
 
     def _weight(self, card: int) -> float:
@@ -311,6 +356,15 @@ class _Turn:
         if self.discount <= 0 or card <= cap:
             return card
         return cap + (card - cap) * (1 - self.discount)
+
+    def feed_cost(self, card: int) -> float:
+        """What it costs to leave ``card`` to the next player."""
+        cost = self.feed_costs.get(card)
+        if cost is None:
+            matches = max(self.next_board[c::4].count(card) for c in range(4))
+            cost = self.cfg.feed_scale * self.feed_penalty(card) - feed_bonus(self.cfg.table, card, matches)
+            self.feed_costs[card] = cost
+        return cost
 
     def feed_penalty(self, card: int) -> float:
         """How much the next player likes to find ``card`` on the discard pile."""
@@ -347,6 +401,7 @@ class _Closing:
                 continue
             hidden = hidden_count(board)
             expected = visible_score(board) + hidden * DECK_EXPECTED_VALUE - cfg.close_opponent_drop
+            expected -= cfg.close_opponent_drop_hidden * hidden
             cushion = cfg.close_cushion * sqrt(hidden + 1) if len(boards) > 2 else 0.0
             total = state.players[i].total_score + expected
             self.lowest_opponent = min(self.lowest_opponent, expected - cushion)
@@ -361,11 +416,11 @@ class _Closing:
 
     def risk(self, final: float) -> float:
         cfg = self.cfg
-        penalty = doubled = 0.0
+        penalty, doubled = cfg.close_cost, 0.0
         if final > 0:
             margin = self.lowest_opponent - final
             doubled = max(0.0, min(0.95, cfg.close_risk_base - margin / (cfg.close_safe_margin * 2)))
-            penalty = doubled * final
+            penalty += doubled * final
             if self.by_points and self.my_total + final * 2 >= self.target and doubled > 0.15:
                 penalty += cfg.bust_penalty * doubled
         if self.decides_match:

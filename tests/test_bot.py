@@ -150,12 +150,19 @@ class TestBots(unittest.TestCase):
         self.assertEqual(choose_bot_action(make_state(Phase.DECIDE_DRAWN, board, drawn=9), "me"), Action("swap_card", 8))
 
     def test_does_not_complete_the_next_players_triple(self) -> None:
-        mine = [12, 1, 0, 2, 3, 11, 1, 0, 2, 0, H, H]
-        harmless = [12, 3, H, H, H, H, H, H, H, H, H, H]
-        dangerous = [12, H, H, H, 12, H, H, H, H, H, H, H]
-        for other, slot in ((harmless, 0), (dangerous, 5)):
-            action = choose_bot_action(make_state(Phase.PLACE_DISCARD, mine, other, drawn=0), "me")
-            self.assertEqual(action, Action("swap_card", slot))
+        mine = [12, 1, 0, 2, 3, 9, 1, 0, 2, 0, H, H]
+        dangerous = [12, 1, H, 5, 12, H, 2, 0, H, 4, H, 1]
+        action = choose_bot_action(make_state(Phase.PLACE_DISCARD, mine, dangerous, drawn=0), "me")
+        self.assertEqual(action, Action("swap_card", 5))
+
+    def test_keeps_the_slot_next_to_a_pair(self) -> None:
+        board = [9, 8, 2, H, H, H, 3, H, 9, H, 1, H]
+        self.assertEqual(choose_bot_action(make_state(Phase.MUST_FLIP, board, top=6), "me"), Action("flip_card", 5))
+
+    def test_does_not_pass_cards_back_and_forth(self) -> None:
+        mine = [1, 2, -2, 0, -2, 6, 0, H, 1, 6, -1, 1]
+        other = [0, 2, -1, 0, -1, 6, 0, 0, 0, 6, 0, H]
+        self.assertEqual(choose_bot_action(make_state(Phase.CHOOSE_DRAW, mine, other, top=2), "me").type, "draw_deck")
 
     def test_last_turn_is_exact(self) -> None:
         """Compare the formula with trying out every combination of hidden cards."""

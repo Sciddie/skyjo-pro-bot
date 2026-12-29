@@ -1,4 +1,4 @@
-"""Skyjo engine and two strong bots, Profi and Godmode."""
+"""Skyjo engine and the bots Profi and Godmode."""
 
 from .bot import (
     BOTS,
@@ -33,7 +33,7 @@ from .engine import (
     start_new_round,
 )
 
-__version__ = "3.0.0"
+__version__ = "4.0.0"
 
 __all__ = [
     "Action",
