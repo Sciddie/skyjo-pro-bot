@@ -46,6 +46,21 @@ There are two sets of values: `PROFI_2P` for two players and `PROFI_MULTI` for t
 - Early in the round, do not flip next to a pair. Flip next to a single high card.
 - Do not leave a 2 or 3 to a neighbour who already has two of them in a column. That costs 2 to 5 points.
 
+### Design rules
+
+**Profi: every single move must be explainable from the current position alone.**
+
+- The position is: open cards, top discard, drawn card, scores, and whether someone has closed the round.
+- No memory of earlier moves or discarded cards. Profi never counts cards, even where that would measurably help (for example with 8 players).
+- Learned corrections are fine as long as they depend only on the position.
+- Extremely simple rules that every human player has a feeling for are fine too, such as one based on the number of turns. So far there is one: if rounds take unusually long, Profi is less afraid to close.
+
+**Godmode** (currently not part of this repository) has the opposite goal: be as strong as possible.
+
+- Computing time is secondary, and its moves do not have to be explainable.
+- It may use everything a perfect observer can know: all discarded cards, which cards must still be in play, the contents of the deck after a reshuffle, the course of the game and the behaviour of the opponents.
+- It never sees face-down cards or the order of the deck. That would be cheating.
+
 ---
 
 ## Results
@@ -75,7 +90,7 @@ One bot plays against copies of the opponent. Every deck is played from every se
 4. **Fresh decks for every claim.** The numbers above come from decks the search never saw.
 5. **Stress test.** Against seven other styles (such as closing as fast as possible, only collecting pairs or blocking the neighbour), the new Profi did better than the previous one every time, with two and with four players.
 
-**What did not help:** counting cards (too many of the 150 cards are unknown), looking further ahead, and more detailed features such as the rest of the own board or the progress of the opponents.
+**What did not help:** counting cards (no gain with 2 and 4 players, only a small one with 8, and Profi does not do it by design), looking further ahead, and more detailed features such as the rest of the own board or the progress of the opponents.
 
 ---
 
