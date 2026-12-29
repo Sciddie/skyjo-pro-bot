@@ -17,8 +17,6 @@ DECK = CARD_DISTRIBUTION  # (value, count) for -2..12
 DECK_COUNT = dict(CARD_DISTRIBUTION)
 DECK_SIZE = 150
 
-# Slots column by column: 0, 4, 8, 1, 5, 9, ...
-BY_COLUMN = tuple(col + row for col in range(4) for row in (0, 4, 8))
 OTHERS = tuple(tuple(i for i in (s % 4, s % 4 + 4, s % 4 + 8) if i != s) for s in range(12))
 
 
@@ -59,19 +57,3 @@ def fill_priority(board: Sequence[int], slot: int) -> int:
     if seen[0] >= 5:
         return -100  # keep the chance for a pair
     return 20 if seen[0] < 0 else 50
-
-
-def flip_priority(board: Sequence[int], slot: int) -> int:
-    """Which hidden card to turn over (higher is better)."""
-    seen = open_neighbours(board, slot)
-    if len(seen) == 2 and seen[0] == seen[1]:
-        if seen[0] > 0:
-            return 200 + seen[0] * 10  # free shot at a triple
-        return -1000 if seen[0] < 0 else 30
-    if len(seen) == 1 and seen[0] >= 5:
-        return 100 + seen[0]
-    if len(seen) == 0:
-        return 60
-    if len(seen) == 1 and seen[0] >= 0:
-        return 40
-    return 20 if len(seen) == 2 else 10

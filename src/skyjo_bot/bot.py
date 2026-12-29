@@ -1,13 +1,10 @@
-"""Two Skyjo bots: Profi and Godmode.
+"""The Skyjo bot Profi.
 
 Profi scores every possible move with a handful of rules plus learned corrections (see
 ``knowledge.py``) and compares it with the average result of the unknown deck card. It looks
 exactly one move ahead.
 
-Godmode is Profi plus a small bonus for boards that are good for its own next turns. The learned
-corrections already contain that knowledge, so it is weaker than Profi and only kept for comparison.
-
-Both only use public information (see ``board.py``) and are deterministic, apart from the two
+It only uses public information (see ``board.py``) and is deterministic, apart from the two
 random start cards.
 """
 
@@ -33,7 +30,6 @@ from .board import (
 from .engine import DECK_EXPECTED_VALUE, Action, GameState, Phase
 from .final_turn import TIE, FinalTurn
 from .knowledge import discard_bonus, feed_bonus, flip_value, place_bonus
-from .lookahead import Lookahead
 
 
 @dataclass(frozen=True)
@@ -85,10 +81,6 @@ class BotConfig:
     draw_margin_last: float  # with 1 hidden card, drawing keeps more options than the discard pile
 
     table: str  # learned corrections: "duo" or "multi"
-
-    # Godmode only
-    lookahead: float = 0.0  # weight of the own next turn
-    lookahead_second: float = 0.0  # share of the turn after that
 
 
 PROFI_2P = BotConfig(
@@ -161,14 +153,11 @@ PROFI_MULTI = BotConfig(
     table="multi",
 )
 
-GODMODE_2P = replace(PROFI_2P, name="Godmode", lookahead=0.1, lookahead_second=0.4)
-GODMODE_MULTI = replace(PROFI_MULTI, name="Godmode", lookahead=0.2, lookahead_second=0.4)
-
-BOTS = {"profi": (PROFI_2P, PROFI_MULTI), "godmode": (GODMODE_2P, GODMODE_MULTI)}
+BOTS = {"profi": (PROFI_2P, PROFI_MULTI)}
 
 
 def get_bot_config(bot: Union[str, BotConfig], num_players: int = 2) -> BotConfig:
-    """Values for ``"profi"`` or ``"godmode"`` at a table with ``num_players`` players."""
+    """Values for ``"profi"`` at a table with ``num_players`` players."""
     if isinstance(bot, BotConfig):
         return bot
     if bot not in BOTS:
@@ -268,9 +257,6 @@ class _Turn:
         self.pair_tempo = min(1.0, (hidden + 1) / 5)  # pairs need time to become triples
         self.third_slot = min(0.7, 1 - (1 - cfg.pair_third_slot) ** hidden)
         self.closing = _Closing(state, index, boards, cfg) if hidden == 1 else None
-        self.lookahead = None
-        if cfg.lookahead > 0:
-            self.lookahead = Lookahead(self.board, cfg.lookahead, cfg.lookahead_second, cfg.hidden_value)
 
     def deck_value(self) -> float:
         """Average value of drawing an unknown card."""
@@ -287,8 +273,6 @@ class _Turn:
         if self.closing:
             value -= self.closing.risk(self.closing.visible + DECK_EXPECTED_VALUE + self.cfg.close_flip_extra)
         value += self.flip_bonus
-        if self.lookahead:
-            value += self.lookahead.flip_bonus
         value -= self.feed_cost(card)
         return value + discard_bonus(self.cfg.table, self.hidden, card)
 
@@ -341,8 +325,6 @@ class _Turn:
 
         if self.hidden:
             value += place_bonus(cfg.table, self.hidden, old, low, high, card)
-        if self.lookahead:
-            value += self.lookahead.swap_bonus(slot, card)
         if is_hidden and self.closing:
             final = self.closing.visible - 2 * card if completes else self.closing.visible + card
             value -= self.closing.risk(final)

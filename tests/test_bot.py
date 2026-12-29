@@ -9,8 +9,6 @@ import unittest
 
 from skyjo_bot import (
     CARD_DISTRIBUTION,
-    GODMODE_2P,
-    GODMODE_MULTI,
     PROFI_2P,
     PROFI_MULTI,
     TOTAL_DECK_CARDS,
@@ -127,10 +125,8 @@ class TestBots(unittest.TestCase):
     def test_values_per_table_size(self) -> None:
         self.assertIs(get_bot_config("profi", 2), PROFI_2P)
         self.assertIs(get_bot_config("profi", 3), PROFI_MULTI)
-        self.assertIs(get_bot_config("godmode", 2), GODMODE_2P)
-        self.assertIs(get_bot_config("godmode", 8), GODMODE_MULTI)
         with self.assertRaises(ValueError):
-            get_bot_config("hard")
+            get_bot_config("godmode")
 
     def test_discard_or_deck(self) -> None:
         board = [0, 1, 1, 2, 2, 0, 1, 2, H, H, H, H]
@@ -182,25 +178,23 @@ class TestBots(unittest.TestCase):
     def test_no_peeking(self) -> None:
         board = [0, 1, 9, 2, 5, 0, 1, 11, H, H, 9, H]
         closed = [1, 2, 0, 1, 1, 0, 2, 1, 0, 1, 1, 2]
-        for bot in ("profi", "godmode"):
-            for closer in (None, 1):
-                for phase, drawn in ((Phase.CHOOSE_DRAW, None), (Phase.DECIDE_DRAWN, 3), (Phase.MUST_FLIP, None)):
-                    a = make_state(phase, board, closed if closer else None, drawn=drawn, top=4, closer=closer)
-                    b = copy.deepcopy(a)
-                    for state, value in ((a, -2), (b, 12)):
-                        state.deck = [value] * 50
-                        for player in state.players:
-                            for cell in player.board:
-                                if not cell.revealed:
-                                    cell.value = value
-                    action = choose_bot_action(a, "me", bot)
-                    self.assertEqual(action, choose_bot_action(b, "me", bot))
-                    self.assertEqual(action, choose_bot_action(sanitize_state_for_player(a), "me", bot))
+        for closer in (None, 1):
+            for phase, drawn in ((Phase.CHOOSE_DRAW, None), (Phase.DECIDE_DRAWN, 3), (Phase.MUST_FLIP, None)):
+                a = make_state(phase, board, closed if closer else None, drawn=drawn, top=4, closer=closer)
+                b = copy.deepcopy(a)
+                for state, value in ((a, -2), (b, 12)):
+                    state.deck = [value] * 50
+                    for player in state.players:
+                        for cell in player.board:
+                            if not cell.revealed:
+                                cell.value = value
+                action = choose_bot_action(a, "me")
+                self.assertEqual(action, choose_bot_action(b, "me"))
+                self.assertEqual(action, choose_bot_action(sanitize_state_for_player(a), "me"))
 
     def test_full_matches(self) -> None:
         for players in (2, 3, 8):
             self.assertGreaterEqual(max(play(["profi"] * players, seed=players)), 100)
-        self.assertGreaterEqual(max(play(["godmode", "profi"], seed=1, target_points=50)), 50)
 
 
 if __name__ == "__main__":

@@ -1,9 +1,7 @@
-"""Skyjo engine and the bots Profi and Godmode."""
+"""Skyjo engine and the bot Profi."""
 
 from .bot import (
     BOTS,
-    GODMODE_2P,
-    GODMODE_MULTI,
     PROFI_2P,
     PROFI_MULTI,
     BotConfig,
@@ -43,8 +41,6 @@ __all__ = [
     "COLUMNS",
     "CardCell",
     "DECK_EXPECTED_VALUE",
-    "GODMODE_2P",
-    "GODMODE_MULTI",
     "GameSettings",
     "GameState",
     "PROFI_2P",

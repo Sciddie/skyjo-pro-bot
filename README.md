@@ -1,11 +1,8 @@
 # skyjo-pro-bot
 
-Strong bots for the card game **Skyjo**, with a complete game engine. Pure Python, no dependencies.
+A strong bot for the card game **Skyjo**, with a complete game engine. Pure Python, no dependencies.
 
-- **Profi** is the strongest bot here. It plays by a handful of understandable rules plus learned corrections and looks exactly one move ahead. About 0.1 ms per move.
-- **Godmode** is Profi plus a lookahead on its own next turns. It used to be the strongest bot. Since version 4 it is slower **and weaker** than Profi and only kept for comparison.
-
-Both use **only what is visible on the table**. They never see face-down cards or the order of the deck, and they do not count cards.
+**Profi** plays by a handful of understandable rules plus learned corrections and looks exactly one move ahead. It needs about 0.1 ms per move, uses **only what is visible on the table** and does not count cards. It never sees face-down cards or the order of the deck.
 
 ---
 
@@ -48,8 +45,6 @@ There are two sets of values: `PROFI_2P` for two players and `PROFI_MULTI` for t
 
 - Early in the round, do not flip next to a pair. Flip next to a single high card.
 - Do not leave a 2 or 3 to a neighbour who already has two of them in a column. That costs 2 to 5 points.
-
-**Godmode** ([`lookahead.py`](src/skyjo_bot/lookahead.py)) additionally asks how good the resulting board is for its own next two turns. The learned corrections already contain this knowledge, so counting it twice does harm: Godmode wins only **46 %** against Profi with two players and **22 %** with four (equal: 25 %).
 
 ---
 
@@ -104,8 +99,8 @@ from skyjo_bot import (
     start_new_round,
 )
 
-bots = {"anna": "profi", "ben": "godmode"}
-state = create_game_state([{"id": name} for name in bots], {"target_points": 100})
+names = ["anna", "ben"]
+state = create_game_state([{"id": name} for name in names], {"target_points": 100})
 
 while state.phase != Phase.GAME_OVER:
     if state.phase == Phase.ROUND_OVER:
@@ -117,7 +112,7 @@ while state.phase != Phase.GAME_OVER:
         player = state.players[state.active_player_index]
     # What the player may see: hidden cards are None, the deck is empty
     view = sanitize_state_for_player(state)
-    apply_action(state, player.id, choose_bot_action(view, player.id, bots[player.id]))
+    apply_action(state, player.id, choose_bot_action(view, player.id))
 
 print("Winner:", state.winners, {p.id: p.total_score for p in state.players})
 ```
@@ -134,11 +129,13 @@ PYTHONPATH=src python3 benchmarks/benchmark.py --hero beginner --opponent profi 
 
 ### New in version 4
 
+`"godmode"` is gone. Profi's learned corrections already contain what its lookahead knew, so with both combined it won only 46 % against Profi with two players.
+
 Profi is much stronger thanks to the learned corrections. `BotConfig` has new fields (`table`, `close_opponent_drop_hidden`, `close_flip_extra`, `close_cost`, `draw_margin_last`), so configs built from scratch must add them. Configs made with `replace(PROFI_2P, …)` keep working.
 
 ### New in version 3
 
-Only the two strongest bots remain. The weaker levels, the Elo ratings and the names `easy`, `medium`, `hard`, `expert`, `elo:…` and `adaptive:…` are gone, use `"profi"` or `"godmode"`.
+Only the strongest bots remain. The weaker levels, the Elo ratings and the names `easy`, `medium`, `hard`, `expert`, `elo:…` and `adaptive:…` are gone, use `"profi"`.
 
 ## License
 

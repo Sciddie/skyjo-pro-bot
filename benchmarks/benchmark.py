@@ -1,11 +1,10 @@
 """Mirrored matches: every deck is played once from every seat, so card luck cancels out.
 
     PYTHONPATH=src python3 benchmarks/benchmark.py
-    PYTHONPATH=src python3 benchmarks/benchmark.py --hero godmode --opponent profi --decks 100
+    PYTHONPATH=src python3 benchmarks/benchmark.py --hero beginner --opponent profi --decks 1500
     PYTHONPATH=src python3 benchmarks/benchmark.py --players 4
 
-One hero plays against copies of the opponent. Bots: profi, godmode, beginner, naive.
-Godmode needs more than a second per match.
+One hero plays against copies of the opponent. Bots: profi, beginner, naive.
 """
 
 from __future__ import annotations
