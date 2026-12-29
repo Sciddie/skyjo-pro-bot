@@ -176,13 +176,13 @@ def create_game_state(
     if isinstance(settings, GameSettings):
         norm = GameSettings(
             end_mode="rounds" if settings.end_mode == "rounds" else "points",
-            target_points=max(50, min(100, int(settings.target_points))),
+            target_points=max(50, min(200, int(settings.target_points))),
             target_rounds=max(1, min(20, int(settings.target_rounds))),
         )
     elif isinstance(settings, dict):
         norm = GameSettings(
             end_mode="rounds" if settings.get("end_mode") == "rounds" else "points",
-            target_points=max(50, min(100, int(settings.get("target_points", 100)))),
+            target_points=max(50, min(200, int(settings.get("target_points", 100)))),
             target_rounds=max(1, min(20, int(settings.get("target_rounds", 5)))),
         )
     else:

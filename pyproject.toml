@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "skyjo-pro-bot"
-version = "2.0.0"
-description = "Empirically optimized Skyjo bot algorithm: Profi v4 (distilled 1-Ply Expectimax), Godmode v3.1 (deterministic 3-Ply Expectimax), and a continuous 5-stage Taktik-Curriculum with calibrated Pairwise Elo — zero dependencies."
+version = "3.0.0"
+description = "Two strong Skyjo bots, tuned with millions of simulated matches: Profi (looks one move ahead) and Godmode (adds a small lookahead). Zero dependencies."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
