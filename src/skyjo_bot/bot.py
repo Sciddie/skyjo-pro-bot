@@ -45,6 +45,7 @@ class BotConfig:
     high_card_cap: float
     high_card_discount: float  # share of the excess that is ignored, 0..1
     high_card_span: float  # full discount from this many hidden cards (+1) on
+    opp1_high_discount_scale: float  # multiplier on high_card_discount when an opponent has 1 hidden card
 
     # Tempo: bonus for discarding and flipping while 2 or more cards are hidden
     flip_bonus: float
@@ -72,6 +73,7 @@ class BotConfig:
     close_safe_margin: float
     close_max_penalty: float
     close_cushion: float  # per opponent with 3+ players
+    close_avg_spread: float  # closing bonus when average opponent sits far above the lowest (3+ players)
     close_risk_base: float  # probability of being doubled at equal scores
     close_flip_extra: float  # closing by a blind flip is riskier than by a known card
     close_cost: float
@@ -85,10 +87,11 @@ class BotConfig:
 
 PROFI_2P = BotConfig(
     name="Profi",
-    hidden_value=4.71,
+    hidden_value=4.74,
     high_card_cap=4.55,
     high_card_discount=0.99,
     high_card_span=6.76,
+    opp1_high_discount_scale=0.0,
     flip_bonus=2.48,
     flip_span=1.05,
     pair_build=0.72,
@@ -102,19 +105,20 @@ PROFI_2P = BotConfig(
     feed_one=1.44,
     feed_pair_rate=1.2,
     feed_pair_max=11.5,
-    close_scale=0.73,
-    close_opponent_drop=6.49,
-    close_opponent_drop_hidden=0.43,
-    close_safe_margin=9.01,
-    close_max_penalty=22.63,
+    close_scale=0.63,
+    close_opponent_drop=6.3,
+    close_opponent_drop_hidden=0.31,
+    close_safe_margin=8.89,
+    close_max_penalty=22.89,
     close_cushion=-0.42,
-    close_risk_base=0.55,
-    close_flip_extra=4.12,
-    close_cost=-0.62,
-    bust_penalty=4.45,
-    comeback_penalty=2.39,
-    safe_close_bonus=-0.14,
-    draw_margin_last=1.63,
+    close_avg_spread=0.0,
+    close_risk_base=0.54,
+    close_flip_extra=4.43,
+    close_cost=-0.7,
+    bust_penalty=4.57,
+    comeback_penalty=1.75,
+    safe_close_bonus=-0.12,
+    draw_margin_last=1.75,
     table="duo",
 )
 
@@ -124,6 +128,7 @@ PROFI_MULTI = BotConfig(
     high_card_cap=4.03,
     high_card_discount=1.0,
     high_card_span=6.56,
+    opp1_high_discount_scale=0.0,
     flip_bonus=2.38,
     flip_span=1.08,
     pair_build=0.84,
@@ -143,6 +148,7 @@ PROFI_MULTI = BotConfig(
     close_safe_margin=14.95,
     close_max_penalty=27.35,
     close_cushion=-0.27,
+    close_avg_spread=0.06,
     close_risk_base=0.55,
     close_flip_extra=1.56,
     close_cost=-2.82,
@@ -251,8 +257,11 @@ class _Turn:
         self.feed_costs: dict[int, float] = {}
         self.discount = 0.0
         self.flip_bonus = 0.0
+        opp_at_last_hidden = any(hidden_count(b) == 1 for i, b in enumerate(boards) if i != index)
         if hidden >= 2:
             self.discount = cfg.high_card_discount * min(1.0, (hidden - 1) / cfg.high_card_span)
+            if opp_at_last_hidden:
+                self.discount *= cfg.opp1_high_discount_scale
             self.flip_bonus = cfg.flip_bonus * min(1.0, (hidden - 1) / cfg.flip_span)
         self.pair_tempo = min(1.0, (hidden + 1) / 5)  # pairs need time to become triples
         self.third_slot = min(0.7, 1 - (1 - cfg.pair_third_slot) ** hidden)
@@ -375,8 +384,10 @@ class _Closing:
         self.my_total = state.players[index].total_score
         self.by_points = settings.end_mode == "points"
         self.target = settings.target_points
+        self.num_players = len(boards)
         self.lowest_opponent = inf
         self.lowest_opponent_total = inf
+        sum_expected = 0.0
         decides_match = not self.by_points and state.round_number >= settings.target_rounds
         for i, board in enumerate(boards):
             if i == index:
@@ -384,12 +395,14 @@ class _Closing:
             hidden = hidden_count(board)
             expected = visible_score(board) + hidden * DECK_EXPECTED_VALUE - cfg.close_opponent_drop
             expected -= cfg.close_opponent_drop_hidden * hidden
+            sum_expected += expected
             cushion = cfg.close_cushion * sqrt(hidden + 1) if len(boards) > 2 else 0.0
             total = state.players[i].total_score + expected
             self.lowest_opponent = min(self.lowest_opponent, expected - cushion)
             self.lowest_opponent_total = min(self.lowest_opponent_total, total)
             if self.by_points and total >= self.target - 5:
                 decides_match = True
+        self.avg_opponent = sum_expected / max(1, self.num_players - 1)
         self.decides_match = decides_match
         self.max_penalty = cfg.close_max_penalty
         turns_per_round = state.turn_counter / max(1, state.round_number)
@@ -399,6 +412,8 @@ class _Closing:
     def risk(self, final: float) -> float:
         cfg = self.cfg
         penalty, doubled = cfg.close_cost, 0.0
+        if self.num_players >= 3 and cfg.close_avg_spread:
+            penalty -= cfg.close_avg_spread * min(30.0, max(0.0, self.avg_opponent - self.lowest_opponent))
         if final > 0:
             margin = self.lowest_opponent - final
             doubled = max(0.0, min(0.95, cfg.close_risk_base - margin / (cfg.close_safe_margin * 2)))

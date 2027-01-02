@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "skyjo-pro-bot"
-version = "4.0.0"
+version = "5.0.0"
 description = "Strong Skyjo bot, tuned with millions of simulated matches: understandable rules plus learned corrections, one move ahead. Zero dependencies."
 readme = "README.md"
 license = { file = "LICENSE" }

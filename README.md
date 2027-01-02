@@ -31,11 +31,11 @@ For a card in hand, Profi scores every slot: the points saved right now, plus th
 | Rule | What it does | Values in [`bot.py`](src/skyjo_bot/bot.py) |
 | :--- | :--- | :--- |
 | **Tempo** | Flipping a card is worth about 2.4 extra points while 2 or more cards are hidden | `flip_bonus`, `flip_span` |
-| **High cards early** | Points above 4 to 5 on an open card hardly count at the start | `high_card_…` |
+| **High cards early** | Points above 4 to 5 on an open card hardly count at the start — unless an opponent has only 1 hidden card left, in which case they count in full | `high_card_…`, `opp1_high_discount_scale` |
 | **Pairs** | Build pairs, even small ones, and do not break high ones | `pair_…`, `small_pair_bonus` |
 | **Negative cards** | Do not complete a column of three negative cards | `negative_triple_penalty` |
 | **Do not feed** | Avoid discarding low cards or a card that completes the next player's pair | `feed_…` |
-| **Closing** | Weigh the risk of being doubled, including the state of the match | `close_…`, `bust_penalty`, `comeback_penalty` |
+| **Closing** | Weigh the risk of being doubled, including the state of the match and (with 3+ players) how far the average opponent sits above the lowest | `close_…`, `close_avg_spread`, `bust_penalty`, `comeback_penalty` |
 | **No passing** | With 1 hidden card, take the discard only for a real improvement. Otherwise two waiting players could pass the same card forever. | `_Turn.improves()` |
 | **Last turn** | Solved exactly, including the chance to get the closer doubled | [`final_turn.py`](src/skyjo_bot/final_turn.py) |
 
@@ -67,14 +67,15 @@ There are two sets of values: `PROFI_2P` for two players and `PROFI_MULTI` for t
 
 One bot plays against copies of the opponent. Every deck is played from every seat, so card luck largely cancels out. All matches go to 100 points, on decks that were never used for tuning.
 
-| Players | vs. Profi of version 3 | vs. Profi of version 2 | Equal |
-| ---: | ---: | ---: | ---: |
-| 2 | **70.0 %** | **83.4 %** | 50 % |
-| 3 | **51.3 %** | **65.6 %** | 33.3 % |
-| 4 | **42.8 %** | **56.0 %** | 25 % |
-| 5 | **36.4 %** | **48.5 %** | 20 % |
-| 6 | **31.8 %** | **40.9 %** | 16.7 % |
-| 8 | **26.1 %** | **34.3 %** | 12.5 % |
+| Players | vs. Profi of version 4 | vs. Profi of version 3 | vs. Profi of version 2 | Equal |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | **50.7 %** | **70.1 %** | **83.0 %** | 50 % |
+| 3 | **35.2 %** | **52.5 %** | **65.4 %** | 33.3 % |
+| 4 | **27.0 %** | **43.9 %** | **56.2 %** | 25 % |
+| 5 | **21.9 %** | **38.3 %** | **49.4 %** | 20 % |
+| 6 | **18.4 %** | **33.2 %** | **41.6 %** | 16.7 % |
+| 7 | **16.5 %** | **30.3 %** | **38.4 %** | 14.3 % |
+| 8 | **14.7 %** | **28.1 %** | **36.0 %** | 12.5 % |
 
 "Equal" is the win rate of a bot that is exactly as strong as its opponents. The margin of error is below ±0.3 percentage points (95 %).
 
@@ -141,6 +142,13 @@ PYTHONPATH=src python3 -m unittest discover -s tests
 PYTHONPATH=src python3 benchmarks/benchmark.py
 PYTHONPATH=src python3 benchmarks/benchmark.py --hero beginner --opponent profi --decks 1500
 ```
+
+### New in version 5
+
+- **Fixed multiplayer pair-feed bias (cards 9–12):** In 3–8 player games, version 4 over-penalised discarding 9–12 against a neighbour's pair (sometimes placing a 9, 11 or 12 onto its own hidden slot). Retrained with unbiased rollout filtering across 660,000 3P/4P/6P/8P positions.
+- **Urgency when an opponent has 1 hidden card (`opp1_high_discount_scale = 0.0`):** High open cards immediately count in full once any opponent is one flip away from closing (improves both 2P and 3–8P).
+- **Multiplayer closing spread (`close_avg_spread = 0.06`):** With 3+ players, closing receives a bonus when the average opponent sits far above the lowest opponent.
+- **Refitted 2P tables and endgame** (360,000 positions + CMA-ES).
 
 ### New in version 4
 
